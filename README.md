@@ -21,16 +21,23 @@ brew tap M-Igashi/tap
 brew install flipdf
 ```
 
+### Cargo
+
+Requires [qpdf](https://qpdf.sourceforge.io/) on your `PATH` (the Homebrew formula installs it automatically).
+
+```bash
+cargo install flipdf
+```
+
 ### From Source
 
-Requires [qpdf](https://qpdf.sourceforge.io/) on your `PATH` (Homebrew installs it automatically).
+Also requires qpdf on your `PATH`.
 
 ```bash
 git clone https://github.com/M-Igashi/flipdf.git
 cd flipdf
 cargo install --path .
 ```
-
 
 ## Usage
 
