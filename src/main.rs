@@ -11,7 +11,7 @@ const LIST_LIMIT: usize = 10;
 
 /// flipdf - Merge duplex-scanned PDFs into proper page order
 ///
-/// For home scanners (like Brother MFC-J7460DN) that have ADF but no auto-duplex scan.
+/// For home scanners (like Brother MFC-7460DN) that have ADF but no auto-duplex scan.
 ///
 /// Workflow:
 /// 1. Scan all front pages with ADF → first PDF
