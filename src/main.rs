@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 const DEFAULT_OUTPUT_PREFIX: &str = "merged_";
 const LIST_LIMIT: usize = 10;
@@ -93,8 +93,13 @@ fn find_pdfs_in_current_dir() -> Result<Vec<(PathBuf, fs::Metadata)>> {
     Ok(pdfs)
 }
 
-/// Run qpdf and return its stdout. Exit code 3 means success with warnings.
-fn run_qpdf<I, S>(args: I) -> Result<Vec<u8>>
+/// qpdf reads a leading "-" as an option and "@" as an argument file, so anchor relative paths.
+fn qpdf_path(path: &Path) -> OsString {
+    Path::new(".").join(path).into()
+}
+
+/// Run qpdf and return its output. Exit code 3 means success with warnings.
+fn run_qpdf<I, S>(args: I) -> Result<Output>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
@@ -111,14 +116,14 @@ where
         );
     }
 
-    Ok(output.stdout)
+    Ok(output)
 }
 
 fn get_page_count(pdf_path: &Path) -> Result<usize> {
-    let stdout = run_qpdf([OsStr::new("--show-npages"), pdf_path.as_os_str()])
+    let output = run_qpdf(["--show-npages".into(), qpdf_path(pdf_path)])
         .with_context(|| format!("Failed to get page count of {}", pdf_path.display()))?;
 
-    String::from_utf8_lossy(&stdout)
+    String::from_utf8_lossy(&output.stdout)
         .trim()
         .parse()
         .context("Failed to parse page count")
@@ -310,7 +315,7 @@ fn merge_duplex_scans(cli: &Cli) -> Result<()> {
 
     if let Some(path) = &cli.prepend {
         total_pages += whole_pdf("Prepending", path)?;
-        args.extend([path.into(), "1-z".into()]);
+        args.extend([qpdf_path(path), "1-z".into()]);
     }
 
     for (side, page) in page_order(num_fronts, num_backs, !cli.no_reverse) {
@@ -318,16 +323,22 @@ fn merge_duplex_scans(cli: &Cli) -> Result<()> {
             Side::Front => &fronts_path,
             Side::Back => &backs_path,
         };
-        args.extend([path.into(), page.to_string().into()]);
+        args.extend([qpdf_path(path), page.to_string().into()]);
     }
 
     if let Some(path) = &cli.append {
         total_pages += whole_pdf("Appending", path)?;
-        args.extend([path.into(), "1-z".into()]);
+        args.extend([qpdf_path(path), "1-z".into()]);
     }
 
-    args.extend(["--".into(), (&output_path).into()]);
-    run_qpdf(&args).context("Failed to merge PDFs")?;
+    args.extend(["--".into(), qpdf_path(&output_path)]);
+    let output = run_qpdf(&args).context("Failed to merge PDFs")?;
+    if output.status.code() == Some(3) {
+        eprintln!(
+            "⚠ Warning: qpdf repaired problems in the input. Check the merged PDF, \
+             and run 'qpdf --check <FILE>' on each input for details."
+        );
+    }
 
     log(&format!(
         "\n✓ Created: {} ({} pages)",
@@ -397,6 +408,13 @@ mod tests {
     fn test_list_all() {
         let cli = Cli::parse_from(["flipdf", "list", "--all"]);
         assert!(matches!(cli.command, Some(Commands::List { all: true })));
+    }
+
+    #[test]
+    fn test_qpdf_path() {
+        assert_eq!(qpdf_path(Path::new("-a.pdf")), "./-a.pdf");
+        assert_eq!(qpdf_path(Path::new("@a.pdf")), "./@a.pdf");
+        assert_eq!(qpdf_path(Path::new("/tmp/a.pdf")), "/tmp/a.pdf");
     }
 
     #[test]
