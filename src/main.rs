@@ -75,10 +75,12 @@ fn find_pdfs_in_current_dir() -> Result<Vec<(PathBuf, fs::Metadata)>> {
         .flatten()
     {
         let path = PathBuf::from(entry.file_name());
+        // macOS leaves hidden "._*.pdf" files on USB and network drives
+        let is_hidden = path.to_string_lossy().starts_with('.');
         let is_pdf = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
-        if !is_pdf {
+        if is_hidden || !is_pdf {
             continue;
         }
         if let Ok(metadata) = fs::metadata(&path) {
@@ -152,6 +154,10 @@ fn is_same_file(a: &Path, b: &Path) -> bool {
     matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
+fn is_merged_output(path: &Path) -> bool {
+    path.to_string_lossy().starts_with(DEFAULT_OUTPUT_PREFIX)
+}
+
 fn generate_output_filename() -> PathBuf {
     let now = chrono::Local::now();
     PathBuf::from(format!(
@@ -189,7 +195,9 @@ fn list_pdfs(all: bool) -> Result<()> {
         println!("\n  ... and {} more (use --all to show all)", hidden);
     }
 
-    println!("\nTo merge the 2 newest PDFs, just run: flipdf");
+    if pdfs.iter().filter(|(p, _)| !is_merged_output(p)).count() >= 2 {
+        println!("\nTo merge the 2 newest scans, just run: flipdf");
+    }
 
     Ok(())
 }
@@ -205,11 +213,13 @@ fn merge_duplex_scans(cli: &Cli) -> Result<()> {
         (Some(f), Some(b)) => (f.clone(), b.clone()),
         // clap requires backs with fronts, so this is the no-argument case
         _ => {
-            // Skip outputs of earlier runs so they are not picked up as scans
+            // Skip files that are not scans: outputs of earlier runs, cover pages, and appendices
+            let extras = [&cli.prepend, &cli.append];
             let pdfs: Vec<PathBuf> = find_pdfs_in_current_dir()?
                 .into_iter()
                 .map(|(path, _)| path)
-                .filter(|path| !path.to_string_lossy().starts_with(DEFAULT_OUTPUT_PREFIX))
+                .filter(|path| !is_merged_output(path))
+                .filter(|path| !extras.into_iter().flatten().any(|e| is_same_file(path, e)))
                 .collect();
             // Backs are scanned after fronts, so the newest is backs
             let [backs, fronts, ..] = pdfs.as_slice() else {

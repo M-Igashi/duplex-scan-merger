@@ -42,7 +42,7 @@ Just navigate to your scan folder and run:
 flipdf
 ```
 
-flipdf will automatically detect the two newest PDFs and merge them. The older PDF is treated as fronts, the newer as backs (since you scan fronts first, then flip and scan backs). Earlier outputs named `merged_*.pdf` are ignored.
+flipdf will automatically detect the two newest PDFs and merge them. The older PDF is treated as fronts, the newer as backs (since you scan fronts first, then flip and scan backs). Earlier outputs named `merged_*.pdf`, hidden files, and the files given to `--prepend` and `--append` are ignored.
 
 ### Explicit Mode
 
